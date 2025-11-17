@@ -1,0 +1,458 @@
+# Autonomous Cyber Defense System - Main Configuration
+
+system:
+  name: "ACDS"
+  version: "1.0.0"
+  environment: "production"  # development, staging, production
+  timezone: "UTC"
+  log_level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+
+# Data Ingestion Configuration
+ingestion:
+  enabled: true
+  batch_size: 1000
+  flush_interval: 5  # seconds
+
+  sources:
+    # Syslog Collection
+    - type: "syslog"
+      enabled: true
+      protocol: "udp"  # udp, tcp
+      port: 514
+      buffer_size: 65535
+
+    # File-based Logs (Filebeat style)
+    - type: "filebeat"
+      enabled: true
+      paths:
+        - "/var/log/auth.log"
+        - "/var/log/syslog"
+        - "/var/log/apache2/*.log"
+        - "/var/log/nginx/*.log"
+      scan_frequency: 10  # seconds
+
+    # Windows Event Logs
+    - type: "windows_events"
+      enabled: true
+      channels:
+        - "Security"
+        - "System"
+        - "Application"
+
+    # Cloud Audit Logs - AWS
+    - type: "aws_cloudtrail"
+      enabled: false
+      region: "us-east-1"
+      bucket: "my-cloudtrail-bucket"
+
+    # Cloud Audit Logs - Azure
+    - type: "azure_monitor"
+      enabled: false
+      workspace_id: ""
+
+    # Cloud Audit Logs - GCP
+    - type: "gcp_logging"
+      enabled: false
+      project_id: ""
+
+    # Firewall Logs
+    - type: "firewall"
+      enabled: true
+      vendors:
+        - "palo_alto"
+        - "cisco_asa"
+        - "fortinet"
+      port: 5514
+
+    # IDS/IPS Logs (Suricata, Snort)
+    - type: "ids"
+      enabled: true
+      format: "eve-json"  # suricata eve json
+      path: "/var/log/suricata/eve.json"
+
+    # Endpoint Detection
+    - type: "endpoint"
+      enabled: true
+      agent_port: 5000
+      heartbeat_interval: 60
+
+    # API-based Collection
+    - type: "api_collector"
+      enabled: true
+      endpoints:
+        - name: "okta"
+          url: "https://api.okta.com/v1/logs"
+          auth_type: "token"
+          interval: 300
+        - name: "office365"
+          url: "https://manage.office.com/api/v1.0"
+          auth_type: "oauth2"
+          interval: 300
+
+# Streaming & Message Queue
+streaming:
+  backend: "kafka"  # kafka, redis, rabbitmq
+
+  kafka:
+    bootstrap_servers:
+      - "localhost:9092"
+    topics:
+      raw_events: "acds-raw-events"
+      normalized_events: "acds-normalized-events"
+      detections: "acds-detections"
+      responses: "acds-responses"
+    consumer_group: "acds-consumers"
+    auto_offset_reset: "latest"
+
+  redis:
+    host: "localhost"
+    port: 6379
+    db: 0
+    stream_key: "acds:events"
+    consumer_group: "acds-group"
+
+# Data Normalization
+normalization:
+  schema: "ecs"  # Elastic Common Schema
+  enrichment:
+    geoip:
+      enabled: true
+      database: "/usr/share/GeoIP/GeoLite2-City.mmdb"
+    dns:
+      enabled: true
+      reverse_lookup: true
+    threat_intel:
+      enabled: true
+
+# Detection Engine
+detection:
+  # Machine Learning Models
+  ml_models:
+    enabled: true
+    model_path: "detection/ml_models/trained"
+    confidence_threshold: 0.75
+    models:
+      - name: "lateral_movement"
+        type: "random_forest"
+        enabled: true
+      - name: "data_exfiltration"
+        type: "lstm"
+        enabled: true
+      - name: "brute_force"
+        type: "xgboost"
+        enabled: true
+      - name: "privilege_escalation"
+        type: "isolation_forest"
+        enabled: true
+      - name: "unusual_process"
+        type: "autoencoder"
+        enabled: true
+
+  # Anomaly Detection
+  anomaly_detection:
+    enabled: true
+    sensitivity: "medium"  # low, medium, high
+    algorithms:
+      - "isolation_forest"
+      - "local_outlier_factor"
+      - "one_class_svm"
+    baseline_period: 168  # hours (1 week)
+
+  # Rule-based Detection (Sigma Rules)
+  rules:
+    enabled: true
+    path: "detection/rules/sigma"
+    update_interval: 3600  # seconds
+    custom_rules_path: "detection/rules/custom"
+
+  # Threat Intelligence
+  threat_intel:
+    enabled: true
+    feeds:
+      - name: "abuse_ch"
+        url: "https://sslbl.abuse.ch/blacklist/sslipblacklist.csv"
+        type: "ip"
+        update_interval: 3600
+      - name: "alienvault_otx"
+        api_key: ""
+        enabled: false
+      - name: "misp"
+        url: ""
+        api_key: ""
+        enabled: false
+    ioc_expiration: 2592000  # 30 days
+
+# Correlation Engine
+correlation:
+  enabled: true
+  time_window: 300  # seconds
+  max_events: 10000
+
+  rules:
+    - name: "multi_stage_attack"
+      events:
+        - "initial_access"
+        - "execution"
+        - "persistence"
+      time_window: 3600
+
+    - name: "lateral_movement_chain"
+      events:
+        - "authentication_success"
+        - "process_creation"
+        - "network_connection"
+      time_window: 600
+
+  mitre_attack:
+    enabled: true
+    mapping_file: "correlation/mitre/attack_mapping.json"
+    version: "v13"
+
+# Automated Response
+response:
+  mode: "automatic"  # automatic, semi-automatic, manual
+
+  # Kill Switch Mode
+  kill_switch:
+    enabled: true
+    activation_threshold: "critical"  # high, critical
+    max_actions_per_incident: 20
+    cooldown_period: 60  # seconds
+
+  # Safety Controls
+  safety:
+    enabled: true
+    max_actions_per_minute: 10
+    max_blocked_ips_per_hour: 100
+    max_disabled_accounts_per_hour: 20
+    require_approval_for:
+      - "network_isolation"
+      - "account_deletion"
+      - "service_shutdown"
+    protected_assets:
+      ips:
+        - "10.0.0.1"  # Example: Domain Controller
+        - "10.0.0.2"  # Example: Critical Server
+      accounts:
+        - "admin"
+        - "root"
+        - "Administrator"
+
+  # Response Actions
+  actions:
+    block_ip:
+      enabled: true
+      default_duration: 3600
+      integrations:
+        - "firewall"
+        - "waf"
+
+    disable_account:
+      enabled: true
+      notify_user: true
+      integrations:
+        - "active_directory"
+        - "okta"
+
+    quarantine_endpoint:
+      enabled: true
+      isolation_level: "full"  # full, network_only
+
+    revoke_session:
+      enabled: true
+      scope: "all"  # all, specific
+
+    isolate_network:
+      enabled: false  # High-risk action
+      require_approval: true
+
+    restart_service:
+      enabled: true
+      allowed_services:
+        - "apache2"
+        - "nginx"
+        - "mysql"
+
+  # Notification
+  notifications:
+    enabled: true
+    channels:
+      - type: "email"
+        enabled: true
+        smtp_server: "smtp.gmail.com"
+        smtp_port: 587
+        from: "acds@company.com"
+        to:
+          - "soc@company.com"
+
+      - type: "slack"
+        enabled: true
+        webhook_url: ""
+        channel: "#security-alerts"
+
+      - type: "pagerduty"
+        enabled: false
+        integration_key: ""
+
+      - type: "syslog"
+        enabled: true
+        server: "siem.company.com"
+        port: 514
+
+# Playbook Automation
+playbooks:
+  enabled: true
+  path: "response/playbooks"
+  execution_timeout: 300  # seconds
+  parallel_execution: true
+  max_concurrent: 5
+
+# Audit & Rollback
+audit:
+  enabled: true
+  storage: "postgresql"  # postgresql, elasticsearch
+  retention_days: 365
+
+  rollback:
+    enabled: true
+    auto_rollback_on_error: true
+    require_approval: false
+    max_rollback_age: 86400  # 24 hours
+
+# Dashboard
+dashboard:
+  enabled: true
+  host: "0.0.0.0"
+  port: 8080
+  api_port: 8000
+
+  features:
+    attack_timeline: true
+    correlation_graph: true
+    mitre_heatmap: true
+    live_alerts: true
+    forensics_viewer: true
+
+  refresh_interval: 5  # seconds
+  max_alerts_display: 100
+
+# Database
+database:
+  # Time-series for metrics
+  timeseries:
+    type: "timescaledb"  # timescaledb, influxdb
+    host: "localhost"
+    port: 5432
+    database: "acds_metrics"
+    user: "acds"
+    password: "changeme"
+
+  # Document store for events
+  events:
+    type: "elasticsearch"  # elasticsearch, mongodb
+    hosts:
+      - "http://localhost:9200"
+    index_prefix: "acds-events"
+    retention_days: 90
+
+  # Relational for configuration
+  config:
+    type: "postgresql"
+    host: "localhost"
+    port: 5432
+    database: "acds_config"
+    user: "acds"
+    password: "changeme"
+
+# Training & ML Pipeline
+training:
+  enabled: true
+  auto_retrain: true
+  retrain_interval: 604800  # 7 days
+  min_samples: 10000
+  validation_split: 0.2
+
+  data_sources:
+    - "database"
+    - "historical_logs"
+
+  models_to_train:
+    - "lateral_movement"
+    - "data_exfiltration"
+    - "brute_force"
+    - "privilege_escalation"
+
+# Monitoring & Metrics
+monitoring:
+  enabled: true
+  prometheus:
+    enabled: true
+    port: 9090
+
+  metrics:
+    - "events_ingested_total"
+    - "detections_total"
+    - "responses_executed_total"
+    - "ml_inference_duration"
+    - "false_positives_total"
+
+  health_check:
+    enabled: true
+    interval: 30  # seconds
+    endpoint: "/health"
+
+# API Configuration
+api:
+  enabled: true
+  host: "0.0.0.0"
+  port: 8000
+  cors_origins:
+    - "http://localhost:8080"
+  rate_limit: "100/minute"
+  authentication:
+    enabled: true
+    type: "jwt"
+    secret_key: "change-this-secret-key-in-production"
+    algorithm: "HS256"
+    access_token_expire_minutes: 60
+
+# Integration Endpoints
+integrations:
+  # Active Directory
+  active_directory:
+    enabled: false
+    server: "ldap://dc.company.com"
+    base_dn: "DC=company,DC=com"
+    username: ""
+    password: ""
+
+  # Firewall APIs
+  firewall:
+    palo_alto:
+      enabled: false
+      api_url: "https://firewall.company.com/api"
+      api_key: ""
+    cisco_asa:
+      enabled: false
+      host: ""
+      username: ""
+      password: ""
+
+  # SIEM Forward
+  siem:
+    splunk:
+      enabled: false
+      hec_url: "https://splunk.company.com:8088"
+      hec_token: ""
+    qradar:
+      enabled: false
+      api_url: ""
+      api_token: ""
+
+# Feature Flags
+features:
+  enable_experimental_ml: false
+  enable_auto_tuning: true
+  enable_threat_hunting: true
+  enable_deception: false  # Honeypot integration
+  enable_forensics_capture: true

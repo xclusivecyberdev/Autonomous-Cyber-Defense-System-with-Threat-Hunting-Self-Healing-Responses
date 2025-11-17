@@ -1,0 +1,80 @@
+[
+  {
+    "scenario": "brute_force_ssh",
+    "description": "SSH brute force attack simulation",
+    "events": [
+      {
+        "timestamp": "2025-01-17T10:00:00Z",
+        "source": {"ip": "203.0.113.10", "port": 45123},
+        "event": {"category": ["authentication"], "type": ["start"]},
+        "message": "Failed password for admin from 203.0.113.10",
+        "label": "malicious"
+      },
+      {
+        "timestamp": "2025-01-17T10:00:01Z",
+        "source": {"ip": "203.0.113.10", "port": 45124},
+        "event": {"category": ["authentication"], "type": ["start"]},
+        "message": "Failed password for root from 203.0.113.10",
+        "label": "malicious"
+      }
+    ]
+  },
+  {
+    "scenario": "lateral_movement",
+    "description": "Lateral movement via SMB",
+    "events": [
+      {
+        "timestamp": "2025-01-17T11:00:00Z",
+        "source": {"ip": "10.0.1.50"},
+        "destination": {"ip": "10.0.2.100", "port": 445},
+        "event": {"category": ["network", "authentication"]},
+        "user": {"name": "compromised_user"},
+        "message": "SMB connection to DC",
+        "label": "malicious"
+      }
+    ]
+  },
+  {
+    "scenario": "data_exfiltration",
+    "description": "Large data transfer to external IP",
+    "events": [
+      {
+        "timestamp": "2025-01-17T12:00:00Z",
+        "source": {"ip": "10.0.1.100"},
+        "destination": {"ip": "198.51.100.50", "port": 443},
+        "network": {"bytes": 104857600},
+        "event": {"category": ["network"]},
+        "message": "Large HTTPS upload",
+        "label": "malicious"
+      }
+    ]
+  },
+  {
+    "scenario": "privilege_escalation",
+    "description": "Sudo privilege escalation attempt",
+    "events": [
+      {
+        "timestamp": "2025-01-17T13:00:00Z",
+        "event": {"category": ["process"]},
+        "process": {"name": "sudo", "command_line": "sudo -s"},
+        "user": {"name": "lowpriv_user"},
+        "message": "Sudo escalation attempt",
+        "label": "malicious"
+      }
+    ]
+  },
+  {
+    "scenario": "benign_admin_activity",
+    "description": "Normal administrator activity",
+    "events": [
+      {
+        "timestamp": "2025-01-17T14:00:00Z",
+        "source": {"ip": "10.0.1.5"},
+        "event": {"category": ["authentication"]},
+        "user": {"name": "admin"},
+        "message": "Successful admin login",
+        "label": "benign"
+      }
+    ]
+  }
+]
